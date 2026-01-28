@@ -1,0 +1,46 @@
+@* Components/Layout/AuthLayout.razor *@
+@inherits LayoutComponentBase
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+@if (AuthState.IsAuthenticated)
+{
+    <div class="page">
+        <div class="sidebar">
+            <NavMenu />
+        </div>
+
+        <main>
+            <div class="top-row px-4">
+                <span class="user-info">Welcome, @AuthState.CurrentUser?.Name</span>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="Logout">Logout</button>
+            </div>
+
+            <article class="content px-4">
+                @Body
+            </article>
+        </main>
+    </div>
+}
+else
+{
+    @Body
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthState.OnAuthStateChanged += StateHasChanged;
+    }
+
+    private void Logout()
+    {
+        AuthState.Logout();
+        Navigation.NavigateTo("/auth");
+    }
+
+    public void Dispose()
+    {
+        AuthState.OnAuthStateChanged -= StateHasChanged;
+    }
+}

@@ -1,17 +1,97 @@
-﻿@inherits LayoutComponentBase
+﻿@* Components/Layout/MainLayout.razor *@
+@inherits LayoutComponentBase
+@inject AuthState AuthState
+@inject NavigationManager Navigation
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu/>
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+@if (AuthState.IsAuthenticated)
+{
+    <div class="page">
+        <div class="sidebar">
+            <NavMenu />
         </div>
 
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+        <main>
+            <div class="top-row px-4">
+                <div class="user-welcome">
+                    <span class="user-avatar">👤</span>
+                    <span class="user-name">@AuthState.CurrentUser?.Name</span>
+                </div>
+                <button class="logout-btn" @onclick="Logout">
+                    <span>Logout</span>
+                    <span class="logout-icon">🚪</span>
+                </button>
+            </div>
+
+            <article class="content px-4">
+                @Body
+            </article>
+        </main>
+    </div>
+}
+else
+{
+    @Body
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthState.OnAuthStateChanged += HandleAuthChange;
+    }
+
+    private void HandleAuthChange()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Logout()
+    {
+        AuthState.Logout();
+        Navigation.NavigateTo("/auth");
+    }
+
+    public void Dispose()
+    {
+        AuthState.OnAuthStateChanged -= HandleAuthChange;
+    }
+}
+
+<style>
+    .user-welcome {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .user-avatar {
+        font-size: 1.2rem;
+    }
+    
+    .user-name {
+        font-weight: 500;
+        color: #374151;
+    }
+    
+    .logout-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        background: #f3f4f6;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        color: #374151;
+        transition: all 0.2s;
+    }
+    
+    .logout-btn:hover {
+        background: #e5e7eb;
+        color: #1f2937;
+    }
+    
+    .logout-icon {
+        font-size: 1rem;
+    }
+</style>

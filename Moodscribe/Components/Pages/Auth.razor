@@ -1,0 +1,510 @@
+@* Components/Pages/Auth.razor *@
+@page "/auth"
+@page "/login"
+@page "/register"
+@inject IAuthService AuthService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<div class="auth-container">
+    <div class="auth-wrapper @(isLoginActive ? "" : "active")">
+        
+        @* Background Shapes *@
+        <div class="background-shapes">
+            <div class="shape shape-1"></div>
+            <div class="shape shape-2"></div>
+            <div class="shape shape-3"></div>
+            <div class="shape shape-4"></div>
+        </div>
+
+        @* Login Form *@
+        <div class="form-container login-container">
+            <div class="form-content">
+                <div class="form-header">
+                    <div class="logo">
+                        <div class="logo-icon">📔</div>
+                    </div>
+                    <h1>Welcome Back</h1>
+                    <p>Sign in to continue your journaling journey</p>
+                </div>
+
+                @* Login Type Toggle *@
+                <div class="login-toggle">
+                    <button type="button" 
+                            class="toggle-btn @(loginType == LoginType.Password ? "active" : "")"
+                            @onclick="() => SwitchLoginType(LoginType.Password)">
+                        🔑 Password
+                    </button>
+                    <button type="button" 
+                            class="toggle-btn @(loginType == LoginType.Pin ? "active" : "")"
+                            @onclick="() => SwitchLoginType(LoginType.Pin)">
+                        🔢 PIN
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrEmpty(loginError))
+                {
+                    <div class="error-message">
+                        <span class="error-icon">⚠️</span>
+                        <span>@loginError</span>
+                    </div>
+                }
+
+                @* Password Login Form *@
+                @if (loginType == LoginType.Password)
+                {
+                    <EditForm Model="@loginModel" OnValidSubmit="@HandlePasswordLogin" class="auth-form">
+                        <DataAnnotationsValidator />
+
+                        <div class="input-group">
+                            <span class="input-icon">👤</span>
+                            <InputText @bind-Value="loginModel.EmailOrUsername" 
+                                       class="form-input" 
+                                       placeholder="Email or Username" />
+                        </div>
+                        <ValidationMessage For="@(() => loginModel.EmailOrUsername)" class="validation-msg" />
+
+                        <div class="input-group">
+                            <span class="input-icon">🔒</span>
+                            <InputText @bind-Value="loginModel.Password" 
+                                       type="@(showLoginPassword ? "text" : "password")"
+                                       class="form-input" 
+                                       placeholder="Password" />
+                            <button type="button" class="toggle-password" @onclick="() => showLoginPassword = !showLoginPassword">
+                                @(showLoginPassword ? "🙈" : "👁️")
+                            </button>
+                        </div>
+                        <ValidationMessage For="@(() => loginModel.Password)" class="validation-msg" />
+
+                        <button type="submit" class="submit-btn" disabled="@isLoading">
+                            @if (isLoading)
+                            {
+                                <span class="spinner"></span>
+                                <span>Signing in...</span>
+                            }
+                            else
+                            {
+                                <span>Sign In</span>
+                                <span class="btn-arrow">→</span>
+                            }
+                        </button>
+                    </EditForm>
+                }
+                else
+                {
+                    @* PIN Login Form *@
+                    <EditForm Model="@pinLoginModel" OnValidSubmit="@HandlePinLogin" class="auth-form">
+                        <DataAnnotationsValidator />
+
+                        <div class="input-group">
+                            <span class="input-icon">👤</span>
+                            <InputText @bind-Value="pinLoginModel.EmailOrUsername" 
+                                       class="form-input" 
+                                       placeholder="Email or Username" />
+                        </div>
+                        <ValidationMessage For="@(() => pinLoginModel.EmailOrUsername)" class="validation-msg" />
+
+                        <div class="pin-input-container">
+                            <label class="pin-label">Enter your PIN</label>
+                            <div class="pin-boxes">
+                                @for (int i = 0; i < 6; i++)
+                                {
+                                    var index = i;
+                                    <input type="password" 
+                                           maxlength="1" 
+                                           class="pin-box @(index < pinDigits.Length ? "filled" : "")"
+                                           value="@(index < pinDigits.Length ? "•" : "")"
+                                           @oninput="(e) => HandlePinInput(index, e)"
+                                           @onkeydown="(e) => HandlePinKeyDown(index, e)"
+                                           id="pin-@index" />
+                                }
+                            </div>
+                            <ValidationMessage For="@(() => pinLoginModel.Pin)" class="validation-msg" />
+                        </div>
+
+                        <button type="submit" class="submit-btn" disabled="@isLoading">
+                            @if (isLoading)
+                            {
+                                <span class="spinner"></span>
+                                <span>Verifying...</span>
+                            }
+                            else
+                            {
+                                <span>Unlock</span>
+                                <span class="btn-arrow">🔓</span>
+                            }
+                        </button>
+                    </EditForm>
+                }
+
+                <div class="form-footer">
+                    <p>Don't have an account? <span class="mobile-switch" @onclick="ToggleToRegister">Sign up</span></p>
+                </div>
+            </div>
+        </div>
+
+        @* Register Form *@
+        <div class="form-container register-container">
+            <div class="form-content">
+                <div class="form-header">
+                    <div class="logo">
+                        <div class="logo-icon">✨</div>
+                    </div>
+                    <h1>Create Account</h1>
+                    <p>Start your mindful journaling journey</p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(registerError))
+                {
+                    <div class="error-message">
+                        <span class="error-icon">⚠️</span>
+                        <span>@registerError</span>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(registerSuccess))
+                {
+                    <div class="success-message">
+                        <span class="success-icon">✅</span>
+                        <span>@registerSuccess</span>
+                    </div>
+                }
+
+                <EditForm Model="@registerModel" OnValidSubmit="@HandleRegister" class="auth-form">
+                    <DataAnnotationsValidator />
+
+                    <div class="form-row">
+                        <div class="input-group">
+                            <span class="input-icon">👤</span>
+                            <InputText @bind-Value="registerModel.Username" 
+                                       class="form-input" 
+                                       placeholder="Username" />
+                        </div>
+                    </div>
+                    <ValidationMessage For="@(() => registerModel.Username)" class="validation-msg" />
+
+                    <div class="input-group">
+                        <span class="input-icon">📝</span>
+                        <InputText @bind-Value="registerModel.FullName" 
+                                   class="form-input" 
+                                   placeholder="Full Name" />
+                    </div>
+                    <ValidationMessage For="@(() => registerModel.FullName)" class="validation-msg" />
+
+                    <div class="input-group">
+                        <span class="input-icon">📧</span>
+                        <InputText @bind-Value="registerModel.Email" 
+                                   class="form-input" 
+                                   placeholder="Email Address" />
+                    </div>
+                    <ValidationMessage For="@(() => registerModel.Email)" class="validation-msg" />
+
+                    <div class="input-group">
+                        <span class="input-icon">🔒</span>
+                        <InputText @bind-Value="registerModel.Password" 
+                                   type="@(showRegPassword ? "text" : "password")"
+                                   class="form-input" 
+                                   placeholder="Password (min. 6 characters)" />
+                        <button type="button" class="toggle-password" @onclick="() => showRegPassword = !showRegPassword">
+                            @(showRegPassword ? "🙈" : "👁️")
+                        </button>
+                    </div>
+                    <ValidationMessage For="@(() => registerModel.Password)" class="validation-msg" />
+
+                    <div class="input-group">
+                        <span class="input-icon">🔐</span>
+                        <InputText @bind-Value="registerModel.ConfirmPassword" 
+                                   type="@(showRegConfirmPassword ? "text" : "password")"
+                                   class="form-input" 
+                                   placeholder="Confirm Password" />
+                        <button type="button" class="toggle-password" @onclick="() => showRegConfirmPassword = !showRegConfirmPassword">
+                            @(showRegConfirmPassword ? "🙈" : "👁️")
+                        </button>
+                    </div>
+                    <ValidationMessage For="@(() => registerModel.ConfirmPassword)" class="validation-msg" />
+
+                    <div class="pin-setup-section">
+                        <div class="pin-setup-header">
+                            <span class="pin-icon">🔢</span>
+                            <div>
+                                <strong>Quick PIN (Optional)</strong>
+                                <small>Set a 4-6 digit PIN for faster login</small>
+                            </div>
+                        </div>
+                        <div class="input-group">
+                            <span class="input-icon">🔢</span>
+                            <InputText @bind-Value="registerModel.Pin" 
+                                       class="form-input" 
+                                       placeholder="4-6 digit PIN" 
+                                       maxlength="6" />
+                        </div>
+                        <ValidationMessage For="@(() => registerModel.Pin)" class="validation-msg" />
+                    </div>
+
+                    <button type="submit" class="submit-btn" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner"></span>
+                            <span>Creating account...</span>
+                        }
+                        else
+                        {
+                            <span>Create Account</span>
+                            <span class="btn-arrow">→</span>
+                        }
+                    </button>
+                </EditForm>
+
+                <div class="form-footer">
+                    <p>Already have an account? <span class="mobile-switch" @onclick="ToggleToLogin">Sign in</span></p>
+                </div>
+            </div>
+        </div>
+
+        @* Sliding Overlay *@
+        <div class="overlay-container">
+            <div class="overlay">
+                <div class="overlay-panel overlay-left">
+                    <div class="overlay-content">
+                        <div class="overlay-icon">👋</div>
+                        <h2>Welcome Back!</h2>
+                        <p>Already have an account? Sign in to access your personal journal and continue tracking your moods.</p>
+                        <div class="feature-list">
+                            <div class="feature-item">
+                                <span>📊</span> View your mood analytics
+                            </div>
+                            <div class="feature-item">
+                                <span>🔥</span> Check your journaling streak
+                            </div>
+                            <div class="feature-item">
+                                <span>📖</span> Read your past entries
+                            </div>
+                        </div>
+                        <button class="overlay-btn" @onclick="ToggleToLogin">
+                            Sign In
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="overlay-panel overlay-right">
+                    <div class="overlay-content">
+                        <div class="overlay-icon">🌟</div>
+                        <h2>New Here?</h2>
+                        <p>Create an account to begin your mindful journaling journey and discover insights about yourself.</p>
+                        <div class="feature-list">
+                            <div class="feature-item">
+                                <span>✏️</span> Daily journal entries
+                            </div>
+                            <div class="feature-item">
+                                <span>😊</span> Track your moods
+                            </div>
+                            <div class="feature-item">
+                                <span>🏆</span> Build journaling streaks
+                            </div>
+                        </div>
+                        <button class="overlay-btn" @onclick="ToggleToRegister">
+                            Create Account
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Enums
+    private enum LoginType { Password, Pin }
+    
+    // Models
+    private LoginViewModel loginModel = new();
+    private PinLoginViewModel pinLoginModel = new();
+    private RegisterViewModel registerModel = new();
+    
+    // State
+    private bool isLoginActive = true;
+    private bool isLoading = false;
+    private LoginType loginType = LoginType.Password;
+    
+    // Password visibility
+    private bool showLoginPassword = false;
+    private bool showRegPassword = false;
+    private bool showRegConfirmPassword = false;
+    
+    // PIN input handling
+    private string pinDigits = "";
+    
+    // Messages
+    private string? loginError;
+    private string? registerError;
+    private string? registerSuccess;
+
+    protected override void OnInitialized()
+    {
+        if (AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/");
+        }
+        
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (uri.AbsolutePath.Contains("register", StringComparison.OrdinalIgnoreCase))
+        {
+            isLoginActive = false;
+        }
+    }
+
+    private void ToggleToLogin()
+    {
+        isLoginActive = true;
+        ClearMessages();
+        Navigation.NavigateTo("/login", false);
+    }
+
+    private void ToggleToRegister()
+    {
+        isLoginActive = false;
+        ClearMessages();
+        Navigation.NavigateTo("/register", false);
+    }
+
+    private void SwitchLoginType(LoginType type)
+    {
+        loginType = type;
+        loginError = null;
+        pinDigits = "";
+        pinLoginModel.Pin = "";
+    }
+
+    private void ClearMessages()
+    {
+        loginError = null;
+        registerError = null;
+        registerSuccess = null;
+    }
+
+    private void HandlePinInput(int index, ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        
+        if (!string.IsNullOrEmpty(value) && char.IsDigit(value[0]))
+        {
+            if (index < pinDigits.Length)
+            {
+                pinDigits = pinDigits.Substring(0, index) + value[0] + pinDigits.Substring(index + 1);
+            }
+            else
+            {
+                pinDigits += value[0];
+            }
+            
+            pinLoginModel.Pin = pinDigits;
+            
+            // Move to next box
+            if (index < 5)
+            {
+                // Focus next input (would need JS interop for actual focus)
+            }
+        }
+    }
+
+    private void HandlePinKeyDown(int index, KeyboardEventArgs e)
+    {
+        if (e.Key == "Backspace" && index > 0)
+        {
+            if (index <= pinDigits.Length && pinDigits.Length > 0)
+            {
+                pinDigits = pinDigits.Substring(0, pinDigits.Length - 1);
+                pinLoginModel.Pin = pinDigits;
+            }
+        }
+    }
+
+    private async Task HandlePasswordLogin()
+    {
+        isLoading = true;
+        loginError = null;
+
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+            
+            if (result.Success)
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                loginError = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            loginError = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandlePinLogin()
+    {
+        isLoading = true;
+        loginError = null;
+
+        try
+        {
+            var result = await AuthService.LoginWithPinAsync(pinLoginModel);
+            
+            if (result.Success)
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                loginError = result.ErrorMessage;
+                pinDigits = "";
+                pinLoginModel.Pin = "";
+            }
+        }
+        catch (Exception ex)
+        {
+            loginError = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+        registerError = null;
+        registerSuccess = null;
+
+        try
+        {
+            var result = await AuthService.RegisterAsync(registerModel);
+            
+            if (result.Success)
+            {
+                registerSuccess = "Account created successfully! Redirecting...";
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                registerError = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            registerError = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
