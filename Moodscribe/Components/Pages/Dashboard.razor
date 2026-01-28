@@ -1,0 +1,266 @@
+@* Components/Pages/Dashboard.razor *@
+@page "/"
+@page "/dashboard"
+@inject IAnalyticsService AnalyticsService
+@inject IStreakService StreakService
+@inject IJournalService JournalService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard - Moodscribe</PageTitle>
+
+<div class="dashboard-page">
+    @if (!AuthState.IsAuthenticated)
+    {
+        <div class="welcome-hero">
+            <div class="hero-content">
+                <h1>📔 Welcome to Moodscribe</h1>
+                <p class="hero-subtitle">Your personal journaling companion for mindful living</p>
+                <div class="hero-features">
+                    <div class="feature">
+                        <span class="feature-icon">✍️</span>
+                        <h3>Daily Journaling</h3>
+                        <p>Write one meaningful entry per day</p>
+                    </div>
+                    <div class="feature">
+                        <span class="feature-icon">😊</span>
+                        <h3>Mood Tracking</h3>
+                        <p>Track and analyze your emotions</p>
+                    </div>
+                    <div class="feature">
+                        <span class="feature-icon">📊</span>
+                        <h3>Insights</h3>
+                        <p>Discover patterns and trends</p>
+                    </div>
+                    <div class="feature">
+                        <span class="feature-icon">🔥</span>
+                        <h3>Streaks</h3>
+                        <p>Build consistent habits</p>
+                    </div>
+                </div>
+                <button class="btn btn-hero" @onclick="GoToAuth">
+                    Get Started
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="dashboard-header">
+            <div>
+                <h1>👋 Welcome back, @AuthState.CurrentUser?.Name!</h1>
+                <p class="dashboard-subtitle">@DateTime.Now.ToString("dddd, MMMM dd, yyyy")</p>
+            </div>
+            <button class="btn btn-primary" @onclick="CreateEntry">
+                ✍️ Write Today's Entry
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="loading-container">
+                <div class="spinner-large"></div>
+                <p>Loading your dashboard...</p>
+            </div>
+        }
+        else
+        {
+            @* Streak Section *@
+            <div class="stats-grid">
+                <div class="stat-card highlight">
+                    <div class="stat-icon">🔥</div>
+                    <div class="stat-content">
+                        <h3>Current Streak</h3>
+                        <p class="stat-value">@(streakInfo?.CurrentStreak ?? 0) days</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">🏆</div>
+                    <div class="stat-content">
+                        <h3>Longest Streak</h3>
+                        <p class="stat-value">@(streakInfo?.LongestStreak ?? 0) days</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">📝</div>
+                    <div class="stat-content">
+                        <h3>Total Entries</h3>
+                        <p class="stat-value">@(analytics?.TotalEntries ?? 0)</p>
+                    </div>
+                </div>
+                
+                <div class="stat-card">
+                    <div class="stat-icon">📊</div>
+                    <div class="stat-content">
+                        <h3>Avg. Words</h3>
+                        <p class="stat-value">@((int)(analytics?.AverageWordCount ?? 0))</p>
+                    </div>
+                </div>
+            </div>
+
+            @if (analytics != null && analytics.TotalEntries > 0)
+            {
+                @* Mood Distribution *@
+                <div class="analytics-section">
+                    <h2>😊 Mood Distribution</h2>
+                    <div class="mood-chart">
+                        @foreach (var mood in analytics.MoodDistribution.OrderByDescending(m => m.Value))
+                        {
+                            var percentage = (mood.Value * 100.0 / analytics.TotalEntries);
+                            var colorClass = mood.Key.ToLower();
+                            
+                            <div class="mood-bar-container">
+                                <span class="mood-label">@mood.Key</span>
+                                <div class="mood-bar-track">
+                                    <div class="mood-bar @colorClass" style="width: @percentage%"></div>
+                                </div>
+                                <span class="mood-percentage">@percentage.ToString("F1")%</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @* Most Frequent Mood *@
+                @if (!string.IsNullOrEmpty(analytics.MostFrequentMood))
+                {
+                    <div class="highlight-card">
+                        <h3>🌟 Most Frequent Mood</h3>
+                        <p class="highlight-value">@analytics.MostFrequentMood</p>
+                    </div>
+                }
+
+                @* Popular Tags *@
+                @if (analytics.TagUsageCount.Any())
+                {
+                    <div class="analytics-section">
+                        <h2>🏷️ Popular Tags</h2>
+                        <div class="tag-cloud">
+                            @foreach (var tag in analytics.TagUsageCount.OrderByDescending(t => t.Value).Take(15))
+                            {
+                                var size = GetTagSize(tag.Value, analytics.TagUsageCount.Values.Max());
+                                <span class="cloud-tag" style="font-size: @(size)px">
+                                    @tag.Key (@tag.Value)
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @* Recent Entries *@
+                @if (recentEntries != null && recentEntries.Any())
+                {
+                    <div class="analytics-section">
+                        <div class="section-header">
+                            <h2>📚 Recent Entries</h2>
+                            <a href="/entries" class="link">View All →</a>
+                        </div>
+                        <div class="recent-entries">
+                            @foreach (var entry in recentEntries.Take(5))
+                            {
+                                <div class="recent-entry" @onclick="() => ViewEntry(entry.Id)">
+                                    <div class="recent-date">
+                                        @entry.EntryDate.ToString("MMM dd")
+                                    </div>
+                                    <div class="recent-content">
+                                        <h4>@entry.Title</h4>
+                                        <p>@entry.ContentPreview</p>
+                                    </div>
+                                    <div class="recent-mood">
+                                        @entry.PrimaryMood.Emoji
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="empty-state">
+                    <div class="empty-icon">✨</div>
+                    <h2>Start Your Journey</h2>
+                    <p>You haven't created any entries yet. Start journaling to see your insights!</p>
+                    <button class="btn btn-primary" @onclick="CreateEntry">
+                        Create Your First Entry
+                    </button>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private AnalyticsData? analytics;
+    private StreakInfo? streakInfo;
+    private List<JournalEntryDisplayModel>? recentEntries;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadDashboardData();
+        }
+    }
+
+    private async Task LoadDashboardData()
+    {
+        isLoading = true;
+
+        try
+        {
+            // Load analytics
+            var analyticsResult = await AnalyticsService.GetAnalyticsAsync(AuthState.CurrentUser!.Id);
+            if (analyticsResult.Success)
+            {
+                analytics = analyticsResult.Data;
+            }
+
+            // Load streak info
+            var streakResult = await StreakService.GetStreakInfoAsync(AuthState.CurrentUser!.Id);
+            if (streakResult.Success)
+            {
+                streakInfo = streakResult.Data;
+            }
+
+            // Load recent entries
+            var entriesResult = await JournalService.GetEntriesAsync(AuthState.CurrentUser!.Id, 1, 5);
+            if (entriesResult.Success)
+            {
+                recentEntries = entriesResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Handle error
+            Console.WriteLine($"Error loading dashboard: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private int GetTagSize(int count, int max)
+    {
+        var ratio = (double)count / max;
+        return (int)(14 + (ratio * 24)); // Size between 14px and 38px
+    }
+
+    private void GoToAuth()
+    {
+        Navigation.NavigateTo("/auth");
+    }
+
+    private void CreateEntry()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+
+    private void ViewEntry(int entryId)
+    {
+        Navigation.NavigateTo($"/entry/{entryId}");
+    }
+}
