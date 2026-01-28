@@ -5,6 +5,9 @@
 @inject IAuthService AuthService
 @inject AuthState AuthState
 @inject NavigationManager Navigation
+@implements IDisposable
+
+<PageTitle>@(isLoginActive ? "Sign In" : "Sign Up") - Moodscribe</PageTitle>
 
 <div class="auth-container">
     <div class="auth-wrapper @(isLoginActive ? "" : "active")">
@@ -99,30 +102,41 @@
                         <div class="input-group">
                             <span class="input-icon">👤</span>
                             <InputText @bind-Value="pinLoginModel.EmailOrUsername" 
+                                       @oninput="HandleEmailOrUsernameInput"
                                        class="form-input" 
                                        placeholder="Email or Username" />
                         </div>
                         <ValidationMessage For="@(() => pinLoginModel.EmailOrUsername)" class="validation-msg" />
 
-                        <div class="pin-input-container">
-                            <label class="pin-label">Enter your PIN</label>
-                            <div class="pin-boxes">
-                                @for (int i = 0; i < 6; i++)
-                                {
-                                    var index = i;
-                                    <input type="password" 
-                                           maxlength="1" 
-                                           class="pin-box @(index < pinDigits.Length ? "filled" : "")"
-                                           value="@(index < pinDigits.Length ? "•" : "")"
-                                           @oninput="(e) => HandlePinInput(index, e)"
-                                           @onkeydown="(e) => HandlePinKeyDown(index, e)"
-                                           id="pin-@index" />
-                                }
+                        @if (currentPinLength > 0)
+                        {
+                            <div class="pin-input-container">
+                                <label class="pin-label">Enter your @currentPinLength-digit PIN</label>
+                                <div class="pin-boxes">
+                                    @for (int i = 0; i < currentPinLength; i++)
+                                    {
+                                        var index = i;
+                                        <input type="password" 
+                                               maxlength="1" 
+                                               class="pin-box @(index < pinDigits.Length ? "filled" : "")"
+                                               value="@(index < pinDigits.Length ? "•" : "")"
+                                               @oninput="(e) => HandlePinInput(index, e)"
+                                               @onkeydown="(e) => HandlePinKeyDown(index, e)"
+                                               id="pin-@index" />
+                                    }
+                                </div>
+                                <ValidationMessage For="@(() => pinLoginModel.Pin)" class="validation-msg" />
                             </div>
-                            <ValidationMessage For="@(() => pinLoginModel.Pin)" class="validation-msg" />
-                        </div>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(pinLoginModel.EmailOrUsername))
+                        {
+                            <div class="info-message">
+                                <span class="info-icon">ℹ️</span>
+                                <span>Checking PIN configuration...</span>
+                            </div>
+                        }
 
-                        <button type="submit" class="submit-btn" disabled="@isLoading">
+                        <button type="submit" class="submit-btn" disabled="@(isLoading || currentPinLength == 0)">
                             @if (isLoading)
                             {
                                 <span class="spinner"></span>
@@ -333,6 +347,8 @@
     
     // PIN input handling
     private string pinDigits = "";
+    private int currentPinLength = 0;
+    private System.Threading.Timer? pinLengthCheckTimer;
     
     // Messages
     private string? loginError;
@@ -372,7 +388,9 @@
         loginType = type;
         loginError = null;
         pinDigits = "";
+        currentPinLength = 0;
         pinLoginModel.Pin = "";
+        pinLoginModel.EmailOrUsername = "";
     }
 
     private void ClearMessages()
@@ -380,6 +398,44 @@
         loginError = null;
         registerError = null;
         registerSuccess = null;
+    }
+
+    private async void HandleEmailOrUsernameInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        pinLoginModel.EmailOrUsername = value;
+        
+        // Debounce: Cancel previous timer
+        pinLengthCheckTimer?.Dispose();
+        
+        if (!string.IsNullOrWhiteSpace(value) && value.Length >= 3)
+        {
+            // Set a timer to check PIN length after user stops typing
+            pinLengthCheckTimer = new System.Threading.Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        var pinLength = await AuthService.GetPinLengthAsync(value);
+                        currentPinLength = pinLength ?? 0;
+                        pinDigits = "";
+                        pinLoginModel.Pin = "";
+                        StateHasChanged();
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error checking PIN length: {ex.Message}");
+                    }
+                });
+            }, null, 500, Timeout.Infinite);
+        }
+        else
+        {
+            currentPinLength = 0;
+            pinDigits = "";
+            pinLoginModel.Pin = "";
+        }
     }
 
     private void HandlePinInput(int index, ChangeEventArgs e)
@@ -390,31 +446,31 @@
         {
             if (index < pinDigits.Length)
             {
-                pinDigits = pinDigits.Substring(0, index) + value[0] + pinDigits.Substring(index + 1);
+                // Replace existing digit
+                var chars = pinDigits.ToCharArray();
+                chars[index] = value[0];
+                pinDigits = new string(chars);
             }
-            else
+            else if (index == pinDigits.Length)
             {
+                // Add new digit
                 pinDigits += value[0];
             }
             
             pinLoginModel.Pin = pinDigits;
-            
-            // Move to next box
-            if (index < 5)
-            {
-                // Focus next input (would need JS interop for actual focus)
-            }
+            StateHasChanged();
         }
     }
 
     private void HandlePinKeyDown(int index, KeyboardEventArgs e)
     {
-        if (e.Key == "Backspace" && index > 0)
+        if (e.Key == "Backspace")
         {
-            if (index <= pinDigits.Length && pinDigits.Length > 0)
+            if (pinDigits.Length > 0)
             {
-                pinDigits = pinDigits.Substring(0, pinDigits.Length - 1);
+                pinDigits = pinDigits.Substring(0, Math.Max(0, pinDigits.Length - 1));
                 pinLoginModel.Pin = pinDigits;
+                StateHasChanged();
             }
         }
     }
@@ -465,6 +521,7 @@
                 loginError = result.ErrorMessage;
                 pinDigits = "";
                 pinLoginModel.Pin = "";
+                StateHasChanged();
             }
         }
         catch (Exception ex)
@@ -506,5 +563,10 @@
         {
             isLoading = false;
         }
+    }
+
+    public void Dispose()
+    {
+        pinLengthCheckTimer?.Dispose();
     }
 }

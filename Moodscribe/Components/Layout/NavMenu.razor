@@ -1,56 +1,147 @@
 ﻿@* Components/Layout/NavMenu.razor *@
+
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">
-            <span class="brand-icon">📔</span> Moodscribe
+        <a class="navbar-brand" href="/">
+            <span class="brand-icon">📔</span> 
+            <span class="brand-text">Moodscribe</span>
         </a>
     </div>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" id="nav-toggle" />
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+<div class="nav-scrollable" onclick="document.getElementById('nav-toggle').click()">
     <nav class="flex-column">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="nav-icon">🏠</span> Home
+                <span class="nav-icon">🏠</span> 
+                <span class="nav-text">Dashboard</span>
             </NavLink>
         </div>
+        
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="journal">
-                <span class="nav-icon">✏️</span> Journal
+                <span class="nav-icon">✏️</span> 
+                <span class="nav-text">New Entry</span>
             </NavLink>
         </div>
+        
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="entries">
+                <span class="nav-icon">📖</span> 
+                <span class="nav-text">My Entries</span>
+            </NavLink>
+        </div>
+        
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="calendar">
-                <span class="nav-icon">📅</span> Calendar
+                <span class="nav-icon">📅</span> 
+                <span class="nav-text">Calendar</span>
             </NavLink>
         </div>
+        
+        <div class="nav-divider"></div>
+        
+        <div class="nav-section-title">Settings</div>
+        
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="analytics">
-                <span class="nav-icon">📊</span> Analytics
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="settings">
-                <span class="nav-icon">⚙️</span> Settings
+            <NavLink class="nav-link" href="profile">
+                <span class="nav-icon">👤</span> 
+                <span class="nav-text">Profile</span>
             </NavLink>
         </div>
     </nav>
 </div>
 
 <style>
-    .brand-icon {
+    .navbar-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
         font-size: 1.3rem;
-        margin-right: 8px;
+        color: white !important;
+        text-decoration: none;
+    }
+    
+    .brand-icon {
+        font-size: 1.8rem;
+    }
+    
+    .nav-scrollable {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1rem 0;
+    }
+    
+    .nav-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 10px;
+        color: rgba(255, 255, 255, 0.85);
+        text-decoration: none;
+        transition: all 0.2s ease;
+        margin: 4px 8px;
+    }
+    
+    .nav-link:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+    }
+    
+    .nav-link.active {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+        font-weight: 600;
     }
     
     .nav-icon {
-        margin-right: 10px;
+        font-size: 1.3rem;
+        width: 24px;
+        text-align: center;
     }
     
-    .navbar-brand {
-        font-weight: 600;
-        font-size: 1.1rem;
+    .nav-text {
+        font-size: 1rem;
     }
+    
+    .nav-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.2);
+        margin: 1rem 1.5rem;
+    }
+    
+    .nav-section-title {
+        padding: 0.5rem 1.5rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: rgba(255, 255, 255, 0.6);
+    }
+    
+    .navbar-toggler {
+        display: none;
+    }
+    
+    @@media (max-width: 768px) {
+        .navbar-toggler {
+            display: block;
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+        }
+        
+        .nav-scrollable {
+            display: none;
+        }
+        
+        .navbar-toggler:checked ~ .nav-scrollable {
+            display: block;
+        }
+    }
+    
 </style>

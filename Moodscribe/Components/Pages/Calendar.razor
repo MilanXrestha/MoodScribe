@@ -1,0 +1,240 @@
+@* Components/Pages/Calendar.razor *@
+@page "/calendar"
+@inject IJournalService JournalService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Calendar - Moodscribe</PageTitle>
+
+<div class="calendar-page">
+    <div class="calendar-header">
+        <h1>📅 Journal Calendar</h1>
+        <div class="calendar-nav">
+            <button class="btn-icon" @onclick="PreviousMonth">←</button>
+            <h2>@currentMonth.ToString("MMMM yyyy")</h2>
+            <button class="btn-icon" @onclick="NextMonth">→</button>
+            <button class="btn btn-secondary" @onclick="GoToToday">Today</button>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner-large"></div>
+            <p>Loading calendar...</p>
+        </div>
+    }
+    else
+    {
+        <div class="calendar-grid">
+            @* Day Headers *@
+            <div class="calendar-header-row">
+                <div class="day-header">Sun</div>
+                <div class="day-header">Mon</div>
+                <div class="day-header">Tue</div>
+                <div class="day-header">Wed</div>
+                <div class="day-header">Thu</div>
+                <div class="day-header">Fri</div>
+                <div class="day-header">Sat</div>
+            </div>
+
+            @* Calendar Days *@
+            <div class="calendar-days">
+                @foreach (var day in calendarDays)
+                {
+                    var hasEntry = entriesByDate.ContainsKey(day.Date);
+                    var isToday = day.Date == DateTime.Today;
+                    var isCurrentMonth = day.Month == currentMonth.Month;
+                    var entry = hasEntry ? entriesByDate[day.Date] : null;
+                    
+                    <div class="calendar-day @(isCurrentMonth ? "current-month" : "other-month") @(isToday ? "today" : "") @(hasEntry ? "has-entry" : "")"
+                         @onclick="() => SelectDate(day)">
+                        <div class="day-number">@day.Day</div>
+                        @if (hasEntry && entry != null)
+                        {
+                            <div class="day-mood" title="@entry.PrimaryMood.Name">
+                                @entry.PrimaryMood.Emoji
+                            </div>
+                            <div class="day-indicator"></div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @* Selected Entry Preview *@
+        @if (selectedEntry != null)
+        {
+            <div class="entry-preview-panel">
+                <div class="preview-header">
+                    <h3>@selectedEntry.EntryDate.ToString("MMMM dd, yyyy")</h3>
+                    <button class="btn-close" @onclick="ClearSelection">✕</button>
+                </div>
+                <div class="preview-content">
+                    <h4>@selectedEntry.Title</h4>
+                    <div class="preview-moods">
+                        <span class="mood-badge">@selectedEntry.PrimaryMood.Emoji @selectedEntry.PrimaryMood.Name</span>
+                        @if (selectedEntry.SecondaryMood1 != null)
+                        {
+                            <span class="mood-badge secondary">@selectedEntry.SecondaryMood1.Emoji @selectedEntry.SecondaryMood1.Name</span>
+                        }
+                        @if (selectedEntry.SecondaryMood2 != null)
+                        {
+                            <span class="mood-badge secondary">@selectedEntry.SecondaryMood2.Emoji @selectedEntry.SecondaryMood2.Name</span>
+                        }
+                    </div>
+                    <p class="preview-text">@selectedEntry.ContentPreview</p>
+                    <div class="preview-actions">
+                        <button class="btn btn-primary" @onclick="() => ViewEntry(selectedEntry.Id)">
+                            View Full Entry
+                        </button>
+                        <button class="btn btn-secondary" @onclick="() => EditEntry(selectedEntry.Id)">
+                            Edit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (selectedDate.HasValue)
+        {
+            <div class="entry-preview-panel empty">
+                <div class="preview-header">
+                    <h3>@selectedDate.Value.ToString("MMMM dd, yyyy")</h3>
+                    <button class="btn-close" @onclick="ClearSelection">✕</button>
+                </div>
+                <div class="preview-content">
+                    <p>No entry for this date</p>
+                    @if (selectedDate.Value <= DateTime.Today)
+                    {
+                        <button class="btn btn-primary" @onclick="CreateEntryForDate">
+                            Create Entry
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private DateTime currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private List<DateTime> calendarDays = new();
+    private Dictionary<DateTime, JournalEntryDisplayModel> entriesByDate = new();
+    private JournalEntryDisplayModel? selectedEntry;
+    private DateTime? selectedDate;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/auth");
+            return;
+        }
+
+        await LoadCalendar();
+    }
+
+    private async Task LoadCalendar()
+    {
+        isLoading = true;
+        
+        // Generate calendar days
+        GenerateCalendarDays();
+        
+        // Load entries for current month
+        var startDate = currentMonth;
+        var endDate = currentMonth.AddMonths(1).AddDays(-1);
+        
+        var filter = new JournalSearchFilter
+        {
+            StartDate = startDate,
+            EndDate = endDate
+        };
+        
+        var result = await JournalService.SearchEntriesAsync(AuthState.CurrentUser!.Id, filter);
+        
+        if (result.Success && result.Data != null)
+        {
+            entriesByDate = result.Data.ToDictionary(e => e.EntryDate.Date);
+        }
+        
+        isLoading = false;
+    }
+
+    private void GenerateCalendarDays()
+    {
+        calendarDays.Clear();
+        
+        var firstDay = currentMonth;
+        var lastDay = currentMonth.AddMonths(1).AddDays(-1);
+        
+        // Add days from previous month to fill the first week
+        var dayOfWeek = (int)firstDay.DayOfWeek;
+        for (int i = dayOfWeek - 1; i >= 0; i--)
+        {
+            calendarDays.Add(firstDay.AddDays(-i - 1));
+        }
+        
+        // Add days of current month
+        for (var day = firstDay; day <= lastDay; day = day.AddDays(1))
+        {
+            calendarDays.Add(day);
+        }
+        
+        // Add days from next month to fill the last week
+        var remainingDays = 7 - (calendarDays.Count % 7);
+        if (remainingDays < 7)
+        {
+            for (int i = 1; i <= remainingDays; i++)
+            {
+                calendarDays.Add(lastDay.AddDays(i));
+            }
+        }
+    }
+
+    private async Task PreviousMonth()
+    {
+        currentMonth = currentMonth.AddMonths(-1);
+        await LoadCalendar();
+    }
+
+    private async Task NextMonth()
+    {
+        currentMonth = currentMonth.AddMonths(1);
+        await LoadCalendar();
+    }
+
+    private async Task GoToToday()
+    {
+        currentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        await LoadCalendar();
+    }
+
+    private void SelectDate(DateTime date)
+    {
+        selectedDate = date;
+        selectedEntry = entriesByDate.ContainsKey(date.Date) ? entriesByDate[date.Date] : null;
+    }
+
+    private void ClearSelection()
+    {
+        selectedDate = null;
+        selectedEntry = null;
+    }
+
+    private void ViewEntry(int entryId)
+    {
+        Navigation.NavigateTo($"/entry/{entryId}");
+    }
+
+    private void EditEntry(int entryId)
+    {
+        Navigation.NavigateTo($"/journal/{entryId}");
+    }
+
+    private void CreateEntryForDate()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+}

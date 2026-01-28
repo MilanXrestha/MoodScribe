@@ -14,7 +14,10 @@
             <div class="top-row px-4">
                 <div class="user-welcome">
                     <span class="user-avatar">👤</span>
-                    <span class="user-name">@AuthState.CurrentUser?.Name</span>
+                    <div>
+                        <span class="user-name">@AuthState.CurrentUser?.Name</span>
+                        <span class="user-email">@AuthState.CurrentUser?.Email</span>
+                    </div>
                 </div>
                 <button class="logout-btn" @onclick="Logout">
                     <span>Logout</span>
@@ -22,7 +25,7 @@
                 </button>
             </div>
 
-            <article class="content px-4">
+            <article class="content">
                 @Body
             </article>
         </main>
@@ -57,41 +60,10 @@ else
 }
 
 <style>
-    .user-welcome {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    
-    .user-avatar {
-        font-size: 1.2rem;
-    }
-    
-    .user-name {
-        font-weight: 500;
-        color: #374151;
-    }
-    
-    .logout-btn {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 8px 16px;
-        background: #f3f4f6;
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        cursor: pointer;
-        font-size: 0.9rem;
-        color: #374151;
-        transition: all 0.2s;
-    }
-    
-    .logout-btn:hover {
-        background: #e5e7eb;
-        color: #1f2937;
-    }
-    
-    .logout-icon {
-        font-size: 1rem;
+    .user-email {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--text-light);
+        font-weight: 400;
     }
 </style>

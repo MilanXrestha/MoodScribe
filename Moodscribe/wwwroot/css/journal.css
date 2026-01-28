@@ -1,0 +1,257 @@
+/* wwwroot/css/journal.css */
+
+/* Journal Page */
+.journal-page {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.journal-header {
+    margin-bottom: 2rem;
+}
+
+.journal-header h1 {
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.journal-date {
+    font-size: 1.2rem;
+    color: var(--text-light);
+}
+
+/* Journal Form */
+.journal-form {
+    background: white;
+    border-radius: 16px;
+    padding: 2rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.form-section {
+    margin-bottom: 2rem;
+}
+
+.form-label {
+    display: block;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+    color: var(--text-dark);
+}
+
+.required {
+    color: var(--error-color);
+}
+
+.form-input,
+.form-textarea {
+    width: 100%;
+    padding: 14px 18px;
+    font-size: 1rem;
+    color: var(--text-dark);
+    background: var(--bg-light);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    transition: all 0.2s ease;
+    font-family: inherit;
+}
+
+.form-input:focus,
+.form-textarea:focus {
+    outline: none;
+    background: white;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+}
+
+.form-textarea {
+    resize: vertical;
+    min-height: 300px;
+    line-height: 1.6;
+}
+
+/* Mood Grid */
+.mood-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.mood-grid.secondary {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.mood-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    background: var(--bg-light);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.mood-card:hover {
+    background: white;
+    border-color: var(--primary-light);
+    transform: translateY(-2px);
+}
+
+.mood-card.selected {
+    background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+    border-color: var(--primary-color);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+}
+
+.mood-card.small {
+    padding: 12px;
+}
+
+.mood-emoji {
+    font-size: 2rem;
+    margin-bottom: 8px;
+}
+
+.mood-card.small .mood-emoji {
+    font-size: 1.5rem;
+}
+
+.mood-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-dark);
+    text-align: center;
+}
+
+.mood-category {
+    font-size: 0.75rem;
+    color: var(--text-light);
+    margin-top: 4px;
+}
+
+/* Editor Toolbar */
+.editor-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.toolbar-btn {
+    padding: 8px 16px;
+    background: var(--bg-gray);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.toolbar-btn:hover {
+    background: #e5e7eb;
+}
+
+.word-count {
+    font-size: 0.9rem;
+    color: var(--text-light);
+}
+
+/* Tags Container */
+.tags-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 1rem;
+}
+
+.tag-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    background: var(--bg-light);
+    border: 2px solid transparent;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.tag-chip:hover {
+    background: white;
+    border-color: var(--primary-light);
+}
+
+.tag-chip.selected {
+    background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+    border-color: var(--primary-color);
+    color: var(--primary-dark);
+    font-weight: 600;
+}
+
+.tag-chip.predefined {
+    background: #f0fdf4;
+}
+
+.tag-chip.custom {
+    background: #fef3c7;
+}
+
+.tag-chip.selected.predefined {
+    background: #d1fae5;
+    border-color: var(--success-color);
+}
+
+.tag-chip.selected.custom {
+    background: #fde68a;
+    border-color: var(--warning-color);
+}
+
+.tag-chip .check {
+    font-size: 0.8rem;
+    color: var(--primary-color);
+}
+
+.custom-tags-input {
+    margin-top: 1rem;
+}
+
+/* Form Actions */
+.form-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 2rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Validation */
+.validation-msg {
+    color: var(--error-color);
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+    display: block;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .journal-form {
+        padding: 1.5rem;
+    }
+
+    .mood-grid {
+        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    }
+
+    .form-actions {
+        flex-direction: column;
+    }
+
+    .form-actions .btn {
+        width: 100%;
+    }
+}

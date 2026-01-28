@@ -30,9 +30,14 @@ public static class MauiProgram
         // Register Auth State (Singleton for app-wide state)
         builder.Services.AddSingleton<AuthState>();
         
-        // Register Services
-        builder.Services.AddScoped<IUserService, UserService>();
+        // Register All Services
         builder.Services.AddScoped<IAuthService, AuthService>();
+        builder.Services.AddScoped<IUserService, UserService>();
+        builder.Services.AddScoped<IJournalService, JournalService>();
+        builder.Services.AddScoped<IMoodService, MoodService>();
+        builder.Services.AddScoped<ITagService, TagService>();
+        builder.Services.AddScoped<IStreakService, StreakService>();
+        builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 
         var app = builder.Build();
 
@@ -49,18 +54,44 @@ public static class MauiProgram
         
         try
         {
-            // Try to access the Users table with new columns
-            // This will throw if schema is outdated
-            var testQuery = context.Users.FirstOrDefault();
+            // Check if database schema is current
+            var canConnect = context.Database.CanConnect();
+            
+            if (canConnect)
+            {
+                // Try to query with new schema
+                try
+                {
+                    _ = context.Users.FirstOrDefault();
+                    _ = context.Moods.FirstOrDefault();
+                }
+                catch
+                {
+                    // Schema mismatch - recreate
+                    Console.WriteLine("Database schema outdated. Recreating database...");
+                    context.Database.EnsureDeleted();
+                    context.Database.EnsureCreated();
+                }
+            }
+            else
+            {
+                // Database doesn't exist
+                context.Database.EnsureCreated();
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Schema mismatch - delete and recreate
-            Console.WriteLine("Database schema outdated. Recreating database...");
-            context.Database.EnsureDeleted();
+            Console.WriteLine($"Database initialization error: {ex.Message}");
+            // Try to recreate
+            try
+            {
+                context.Database.EnsureDeleted();
+                context.Database.EnsureCreated();
+            }
+            catch (Exception innerEx)
+            {
+                Console.WriteLine($"Failed to recreate database: {innerEx.Message}");
+            }
         }
-        
-        // Ensure database is created with current schema
-        context.Database.EnsureCreated();
     }
 }
