@@ -228,4 +228,15 @@ public class AuthService : IAuthService
             LastLoginAt = user.LastLoginAt
         };
     }
+    
+    public async Task<int?> GetPinLengthAsync(string emailOrUsername)
+    {
+        var identifier = emailOrUsername.ToLower().Trim();
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => 
+                u.Email == identifier || 
+                u.Username == identifier);
+    
+        return user?.PinLength;
+    }
 }

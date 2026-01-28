@@ -11,4 +11,5 @@ public interface IAuthService
     Task<bool> EmailExistsAsync(string email);
     Task<bool> UsernameExistsAsync(string username);
     Task<bool> UserHasPinAsync(string emailOrUsername);
+    Task<int?> GetPinLengthAsync(string emailOrUsername);
 }

@@ -1,0 +1,237 @@
+@* Components/Pages/EntryDetail.razor *@
+@page "/entry/{EntryId:int}"
+@inject IJournalService JournalService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Entry - Moodscribe</PageTitle>
+
+<div class="entry-detail-page">
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner-large"></div>
+            <p>Loading entry...</p>
+        </div>
+    }
+    else if (entry != null)
+    {
+        <div class="entry-detail">
+            <div class="detail-header">
+                <button class="btn-back" @onclick="GoBack">
+                    ← Back to Entries
+                </button>
+                <div class="header-actions">
+                    <button class="btn btn-secondary" @onclick="EditEntry">
+                        ✏️ Edit
+                    </button>
+                    <button class="btn btn-danger" @onclick="DeleteEntry">
+                        🗑️ Delete
+                    </button>
+                </div>
+            </div>
+
+            <div class="detail-meta">
+                <h1 class="detail-title">@entry.Title</h1>
+                <div class="detail-info">
+                    <span class="info-item">
+                        📅 @entry.EntryDate.ToString("dddd, MMMM dd, yyyy")
+                    </span>
+                    @if (!string.IsNullOrEmpty(entry.Category))
+                    {
+                        <span class="info-item">
+                            🏷️ @entry.Category
+                        </span>
+                    }
+                    <span class="info-item">
+                        📝 @entry.WordCount words
+                    </span>
+                </div>
+            </div>
+
+            <div class="detail-moods">
+                <div class="mood-section">
+                    <label>Primary Mood:</label>
+                    <div class="mood-display primary">
+                        <span class="mood-emoji-large">@entry.PrimaryMood.Emoji</span>
+                        <div>
+                            <span class="mood-name-large">@entry.PrimaryMood.Name</span>
+                            <span class="mood-category-badge @entry.PrimaryMood.Category.ToLower()">
+                                @entry.PrimaryMood.Category
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                @if (entry.SecondaryMood1 != null || entry.SecondaryMood2 != null)
+                {
+                    <div class="mood-section">
+                        <label>Secondary Moods:</label>
+                        <div class="secondary-moods">
+                            @if (entry.SecondaryMood1 != null)
+                            {
+                                <div class="mood-display secondary">
+                                    <span class="mood-emoji">@entry.SecondaryMood1.Emoji</span>
+                                    <span class="mood-name">@entry.SecondaryMood1.Name</span>
+                                </div>
+                            }
+                            @if (entry.SecondaryMood2 != null)
+                            {
+                                <div class="mood-display secondary">
+                                    <span class="mood-emoji">@entry.SecondaryMood2.Emoji</span>
+                                    <span class="mood-name">@entry.SecondaryMood2.Name</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (entry.Tags.Any())
+            {
+                <div class="detail-tags">
+                    <label>Tags:</label>
+                    <div class="tags-list">
+                        @foreach (var tag in entry.Tags)
+                        {
+                            <span class="tag-badge @(tag.IsPreDefined ? "predefined" : "custom")">
+                                @tag.Name
+                            </span>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="detail-content">
+                @if (entry.IsMarkdown)
+                {
+                    <div class="markdown-content">
+                        @((MarkupString)RenderMarkdown(entry.Content))
+                    </div>
+                }
+                else
+                {
+                    <div class="plain-content">
+                        @entry.Content
+                    </div>
+                }
+            </div>
+
+            <div class="detail-footer">
+                <span class="timestamp">
+                    Created: @entry.CreatedAt.ToString("g")
+                </span>
+                @if (entry.UpdatedAt != entry.CreatedAt)
+                {
+                    <span class="timestamp">
+                        Updated: @entry.UpdatedAt.ToString("g")
+                    </span>
+                }
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-state">
+            <div class="error-icon">⚠️</div>
+            <h2>Entry not found</h2>
+            <p>@errorMessage</p>
+            <button class="btn btn-primary" @onclick="GoBack">
+                Back to Entries
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int EntryId { get; set; }
+
+    private JournalEntryDisplayModel? entry;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/auth");
+            return;
+        }
+
+        await LoadEntry();
+    }
+
+    private async Task LoadEntry()
+    {
+        isLoading = true;
+        
+        var result = await JournalService.GetEntryByIdAsync(AuthState.CurrentUser!.Id, EntryId);
+        
+        if (result.Success)
+        {
+            entry = result.Data;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+        
+        isLoading = false;
+    }
+
+    private string RenderMarkdown(string markdown)
+    {
+        // Simple markdown rendering (you can use a library like Markdig for full support)
+        var html = markdown
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;");
+        
+        // Headers
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^### (.+)$", "<h3>$1</h3>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^## (.+)$", "<h2>$1</h2>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^# (.+)$", "<h1>$1</h1>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        
+        // Bold
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        
+        // Italic
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*(.+?)\*", "<em>$1</em>");
+        
+        // Line breaks
+        html = html.Replace("\n", "<br />");
+        
+        return html;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/entries");
+    }
+
+    private void EditEntry()
+    {
+        Navigation.NavigateTo($"/journal/{EntryId}");
+    }
+
+    private async Task DeleteEntry()
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to delete this entry?"))
+        {
+            var result = await JournalService.DeleteEntryAsync(AuthState.CurrentUser!.Id, EntryId);
+            
+            if (result.Success)
+            {
+                Navigation.NavigateTo("/entries");
+            }
+            else
+            {
+                errorMessage = result.ErrorMessage;
+            }
+        }
+    }
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
+}

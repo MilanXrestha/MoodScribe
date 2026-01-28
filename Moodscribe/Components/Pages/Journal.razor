@@ -1,0 +1,347 @@
+@* Components/Pages/Journal.razor *@
+@page "/journal"
+@page "/journal/{EntryId:int}"
+@inject IJournalService JournalService
+@inject IMoodService MoodService
+@inject ITagService TagService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>@(isEditMode ? "Edit Entry" : "New Entry") - Moodscribe</PageTitle>
+
+<div class="journal-page">
+    <div class="journal-header">
+        <h1>@(isEditMode ? "✏️ Edit Entry" : "📝 New Journal Entry")</h1>
+        <p class="journal-date">@currentDate.ToString("dddd, MMMM dd, yyyy")</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message">
+            <span class="error-icon">⚠️</span>
+            <span>@errorMessage</span>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="success-message">
+            <span class="success-icon">✅</span>
+            <span>@successMessage</span>
+        </div>
+    }
+
+    <EditForm Model="@entryModel" OnValidSubmit="@HandleSubmit" class="journal-form">
+        <DataAnnotationsValidator />
+
+        @* Title *@
+        <div class="form-section">
+            <label class="form-label">📌 Title</label>
+            <InputText @bind-Value="entryModel.Title" 
+                       class="form-input" 
+                       placeholder="Give your day a title..." />
+            <ValidationMessage For="@(() => entryModel.Title)" class="validation-msg" />
+        </div>
+
+        @* Category *@
+        <div class="form-section">
+            <label class="form-label">🏷️ Category (Optional)</label>
+            <InputText @bind-Value="entryModel.Category" 
+                       class="form-input" 
+                       placeholder="e.g., Personal, Work, Travel..." />
+        </div>
+
+        @* Primary Mood *@
+        <div class="form-section">
+            <label class="form-label">😊 How are you feeling? <span class="required">*</span></label>
+            <div class="mood-grid">
+                @if (moods != null)
+                {
+                    @foreach (var mood in moods)
+                    {
+                        <div class="mood-card @(entryModel.PrimaryMoodId == mood.Id ? "selected" : "")"
+                             @onclick="() => SelectPrimaryMood(mood.Id)">
+                            <span class="mood-emoji">@mood.Emoji</span>
+                            <span class="mood-name">@mood.Name</span>
+                            <span class="mood-category">@mood.Category</span>
+                        </div>
+                    }
+                }
+            </div>
+            <ValidationMessage For="@(() => entryModel.PrimaryMoodId)" class="validation-msg" />
+        </div>
+
+        @* Secondary Moods *@
+        <div class="form-section">
+            <label class="form-label">🎭 Secondary Moods (Optional, up to 2)</label>
+            <div class="mood-grid secondary">
+                @if (moods != null)
+                {
+                    @foreach (var mood in moods.Where(m => m.Id != entryModel.PrimaryMoodId))
+                    {
+                        var isSelected = entryModel.SecondaryMood1Id == mood.Id || entryModel.SecondaryMood2Id == mood.Id;
+                        <div class="mood-card small @(isSelected ? "selected" : "")"
+                             @onclick="() => ToggleSecondaryMood(mood.Id)">
+                            <span class="mood-emoji">@mood.Emoji</span>
+                            <span class="mood-name">@mood.Name</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        @* Content *@
+        <div class="form-section">
+            <label class="form-label">✍️ Your Thoughts <span class="required">*</span></label>
+            <div class="editor-toolbar">
+                <button type="button" class="toolbar-btn" @onclick="() => entryModel.IsMarkdown = !entryModel.IsMarkdown">
+                    @(entryModel.IsMarkdown ? "📝 Markdown" : "📄 Plain Text")
+                </button>
+                <span class="word-count">@wordCount words</span>
+            </div>
+            <InputTextArea @bind-Value="entryModel.Content" 
+                           @oninput="HandleContentChange"
+                           class="form-textarea" 
+                           rows="15"
+                           placeholder="Write about your day, thoughts, feelings..." />
+            <ValidationMessage For="@(() => entryModel.Content)" class="validation-msg" />
+        </div>
+
+        @* Tags *@
+        <div class="form-section">
+            <label class="form-label">🏷️ Tags (Optional)</label>
+            <div class="tags-container">
+                @if (tags != null)
+                {
+                    @foreach (var tag in tags)
+                    {
+                        var isSelected = entryModel.SelectedTagIds.Contains(tag.Id);
+                        <div class="tag-chip @(isSelected ? "selected" : "") @(tag.IsPreDefined ? "predefined" : "custom")"
+                             @onclick="() => ToggleTag(tag.Id)">
+                            <span>@tag.Name</span>
+                            @if (isSelected)
+                            {
+                                <span class="check">✓</span>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+            
+            <div class="custom-tags-input">
+                <InputText @bind-Value="entryModel.NewCustomTags" 
+                           class="form-input" 
+                           placeholder="Add custom tags (comma-separated)" />
+            </div>
+        </div>
+
+        @* Actions *@
+        <div class="form-actions">
+            <button type="button" class="btn btn-secondary" @onclick="Cancel">
+                Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner"></span>
+                    <span>Saving...</span>
+                }
+                else
+                {
+                    <span>@(isEditMode ? "Update Entry" : "Save Entry")</span>
+                }
+            </button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    [Parameter]
+    public int? EntryId { get; set; }
+
+    private JournalEntryViewModel entryModel = new();
+    private List<MoodDisplayModel>? moods;
+    private List<TagDisplayModel>? tags;
+    
+    private bool isEditMode = false;
+    private bool isLoading = false;
+    private DateTime currentDate = DateTime.Today;
+    private int wordCount = 0;
+    
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/auth");
+            return;
+        }
+
+        await LoadMoods();
+        await LoadTags();
+
+        if (EntryId.HasValue)
+        {
+            await LoadEntry();
+        }
+        else
+        {
+            // Check if entry exists for today
+            var result = await JournalService.HasEntryForDateAsync(AuthState.CurrentUser!.Id, currentDate);
+            if (result.Success && result.Data)
+            {
+                var entryResult = await JournalService.GetEntryByDateAsync(AuthState.CurrentUser.Id, currentDate);
+                if (entryResult.Success)
+                {
+                    Navigation.NavigateTo($"/journal/{entryResult.Data!.Id}");
+                }
+            }
+        }
+    }
+
+    private async Task LoadMoods()
+    {
+        var result = await MoodService.GetAllMoodsAsync();
+        if (result.Success)
+        {
+            moods = result.Data;
+        }
+    }
+
+    private async Task LoadTags()
+    {
+        var result = await TagService.GetAllTagsAsync(AuthState.CurrentUser!.Id);
+        if (result.Success)
+        {
+            tags = result.Data;
+        }
+    }
+
+    private async Task LoadEntry()
+    {
+        isEditMode = true;
+        var result = await JournalService.GetEntryByIdAsync(AuthState.CurrentUser!.Id, EntryId!.Value);
+        
+        if (result.Success && result.Data != null)
+        {
+            var entry = result.Data;
+            currentDate = entry.EntryDate;
+            
+            entryModel = new JournalEntryViewModel
+            {
+                Title = entry.Title,
+                Content = entry.Content,
+                IsMarkdown = entry.IsMarkdown,
+                PrimaryMoodId = entry.PrimaryMood.Id,
+                SecondaryMood1Id = entry.SecondaryMood1?.Id,
+                SecondaryMood2Id = entry.SecondaryMood2?.Id,
+                Category = entry.Category,
+                SelectedTagIds = entry.Tags.Select(t => t.Id).ToList()
+            };
+            
+            wordCount = entry.WordCount;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+    }
+
+    private void SelectPrimaryMood(int moodId)
+    {
+        entryModel.PrimaryMoodId = moodId;
+        
+        // Remove from secondary if selected
+        if (entryModel.SecondaryMood1Id == moodId)
+            entryModel.SecondaryMood1Id = null;
+        if (entryModel.SecondaryMood2Id == moodId)
+            entryModel.SecondaryMood2Id = null;
+    }
+
+    private void ToggleSecondaryMood(int moodId)
+    {
+        if (entryModel.SecondaryMood1Id == moodId)
+        {
+            entryModel.SecondaryMood1Id = entryModel.SecondaryMood2Id;
+            entryModel.SecondaryMood2Id = null;
+        }
+        else if (entryModel.SecondaryMood2Id == moodId)
+        {
+            entryModel.SecondaryMood2Id = null;
+        }
+        else if (!entryModel.SecondaryMood1Id.HasValue)
+        {
+            entryModel.SecondaryMood1Id = moodId;
+        }
+        else if (!entryModel.SecondaryMood2Id.HasValue)
+        {
+            entryModel.SecondaryMood2Id = moodId;
+        }
+    }
+
+    private void ToggleTag(int tagId)
+    {
+        if (entryModel.SelectedTagIds.Contains(tagId))
+        {
+            entryModel.SelectedTagIds.Remove(tagId);
+        }
+        else
+        {
+            entryModel.SelectedTagIds.Add(tagId);
+        }
+    }
+
+    private void HandleContentChange(ChangeEventArgs e)
+    {
+        var content = e.Value?.ToString() ?? "";
+        wordCount = string.IsNullOrWhiteSpace(content) ? 0 : 
+            content.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private async Task HandleSubmit()
+    {
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            ServiceResult<JournalEntryDisplayModel> result;
+            
+            if (isEditMode && EntryId.HasValue)
+            {
+                result = await JournalService.UpdateEntryAsync(AuthState.CurrentUser!.Id, EntryId.Value, entryModel);
+            }
+            else
+            {
+                result = await JournalService.CreateEntryAsync(AuthState.CurrentUser!.Id, entryModel);
+            }
+
+            if (result.Success)
+            {
+                successMessage = isEditMode ? "Entry updated successfully!" : "Entry created successfully!";
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/entries");
+            }
+            else
+            {
+                errorMessage = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/entries");
+    }
+}

@@ -1,4 +1,3 @@
-// Models/UserDisplayModel.cs
 namespace Moodscribe.Models;
 
 public class UserDisplayModel

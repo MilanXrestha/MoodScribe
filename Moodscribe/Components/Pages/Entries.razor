@@ -1,0 +1,362 @@
+@* Components/Pages/Entries.razor *@
+@page "/entries"
+@inject IJournalService JournalService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>My Entries - Moodscribe</PageTitle>
+
+<div class="entries-page">
+    <div class="entries-header">
+        <div>
+            <h1>📖 My Journal Entries</h1>
+            <p class="subtitle">@totalEntries total entries</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-icon" @onclick="ToggleSearch">
+                🔍 Search
+            </button>
+            <button class="btn btn-primary" @onclick="CreateNewEntry">
+                ➕ New Entry
+            </button>
+        </div>
+    </div>
+
+    @if (showSearch)
+    {
+        <div class="search-panel">
+            <div class="search-form">
+                <input type="text" 
+                       class="search-input" 
+                       placeholder="Search by title or content..."
+                       @bind="searchText"
+                       @bind:event="oninput" />
+                
+                <div class="filter-row">
+                    <div class="filter-group">
+                        <label>From:</label>
+                        <input type="date" class="date-input" @bind="startDate" />
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label>To:</label>
+                        <input type="date" class="date-input" @bind="endDate" />
+                    </div>
+                    
+                    <button class="btn btn-secondary" @onclick="ApplyFilters">
+                        Apply Filters
+                    </button>
+                    
+                    <button class="btn btn-text" @onclick="ClearFilters">
+                        Clear
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="spinner-large"></div>
+            <p>Loading entries...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message">
+            <span class="error-icon">⚠️</span>
+            <span>@errorMessage</span>
+        </div>
+    }
+    else if (entries == null || !entries.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon">📝</div>
+            <h2>No entries yet</h2>
+            <p>Start your journaling journey by creating your first entry!</p>
+            <button class="btn btn-primary" @onclick="CreateNewEntry">
+                Create First Entry
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="entries-grid">
+            @foreach (var entry in entries)
+            {
+                <div class="entry-card" @onclick="() => ViewEntry(entry.Id)">
+                    <div class="entry-header">
+                        <div class="entry-date">
+                            <span class="date-day">@entry.EntryDate.Day</span>
+                            <span class="date-month">@entry.EntryDate.ToString("MMM")</span>
+                            <span class="date-year">@entry.EntryDate.Year</span>
+                        </div>
+                        <div class="entry-moods">
+                            <span class="mood-emoji primary" title="@entry.PrimaryMood.Name">
+                                @entry.PrimaryMood.Emoji
+                            </span>
+                            @if (entry.SecondaryMood1 != null)
+                            {
+                                <span class="mood-emoji secondary" title="@entry.SecondaryMood1.Name">
+                                    @entry.SecondaryMood1.Emoji
+                                </span>
+                            }
+                            @if (entry.SecondaryMood2 != null)
+                            {
+                                <span class="mood-emoji secondary" title="@entry.SecondaryMood2.Name">
+                                    @entry.SecondaryMood2.Emoji
+                                </span>
+                            }
+                        </div>
+                    </div>
+                    
+                    <h3 class="entry-title">@entry.Title</h3>
+                    
+                    @if (!string.IsNullOrEmpty(entry.Category))
+                    {
+                        <div class="entry-category">
+                            🏷️ @entry.Category
+                        </div>
+                    }
+                    
+                    <p class="entry-preview">@entry.ContentPreview</p>
+                    
+                    @if (entry.Tags.Any())
+                    {
+                        <div class="entry-tags">
+                            @foreach (var tag in entry.Tags.Take(3))
+                            {
+                                <span class="tag-mini">@tag.Name</span>
+                            }
+                            @if (entry.Tags.Count > 3)
+                            {
+                                <span class="tag-mini more">+@(entry.Tags.Count - 3)</span>
+                            }
+                        </div>
+                    }
+                    
+                    <div class="entry-footer">
+                        <span class="word-count">@entry.WordCount words</span>
+                        <div class="entry-actions">
+                            <button class="btn-icon-small" @onclick:stopPropagation @onclick="() => EditEntry(entry.Id)">
+                                ✏️
+                            </button>
+                            <button class="btn-icon-small delete" @onclick:stopPropagation @onclick="() => ConfirmDelete(entry.Id)">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (hasMore)
+        {
+            <div class="load-more">
+                <button class="btn btn-secondary" @onclick="LoadMore" disabled="@isLoadingMore">
+                    @if (isLoadingMore)
+                    {
+                        <span class="spinner"></span>
+                        <span>Loading...</span>
+                    }
+                    else
+                    {
+                        <span>Load More</span>
+                    }
+                </button>
+            </div>
+        }
+    }
+
+    @if (showDeleteConfirm)
+    {
+        <div class="modal-overlay" @onclick="CancelDelete">
+            <div class="modal-content" @onclick:stopPropagation>
+                <h3>Delete Entry?</h3>
+                <p>Are you sure you want to delete this entry? This action cannot be undone.</p>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                    <button class="btn btn-danger" @onclick="DeleteEntry">Delete</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<JournalEntryDisplayModel>? entries;
+    private int currentPage = 1;
+    private int pageSize = 12;
+    private bool hasMore = true;
+    private int totalEntries = 0;
+    
+    private bool isLoading = true;
+    private bool isLoadingMore = false;
+    private bool showSearch = false;
+    private bool showDeleteConfirm = false;
+    
+    private string? searchText;
+    private DateTime? startDate;
+    private DateTime? endDate;
+    
+    private int? entryToDelete;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/auth");
+            return;
+        }
+
+        await LoadEntries();
+    }
+
+    private async Task LoadEntries()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            var result = await JournalService.GetEntriesAsync(
+                AuthState.CurrentUser!.Id, 
+                currentPage, 
+                pageSize);
+
+            if (result.Success)
+            {
+                entries = result.Data ?? new List<JournalEntryDisplayModel>();
+                totalEntries = entries.Count;
+                hasMore = entries.Count == pageSize;
+            }
+            else
+            {
+                errorMessage = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading entries: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadMore()
+    {
+        isLoadingMore = true;
+        currentPage++;
+
+        try
+        {
+            var result = await JournalService.GetEntriesAsync(
+                AuthState.CurrentUser!.Id, 
+                currentPage, 
+                pageSize);
+
+            if (result.Success && result.Data != null)
+            {
+                entries!.AddRange(result.Data);
+                hasMore = result.Data.Count == pageSize;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading more entries: {ex.Message}";
+        }
+        finally
+        {
+            isLoadingMore = false;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        currentPage = 1;
+        hasMore = true;
+        
+        var filter = new JournalSearchFilter
+        {
+            SearchText = searchText,
+            StartDate = startDate,
+            EndDate = endDate
+        };
+
+        var result = await JournalService.SearchEntriesAsync(AuthState.CurrentUser!.Id, filter);
+        
+        if (result.Success)
+        {
+            entries = result.Data;
+            totalEntries = entries?.Count ?? 0;
+            hasMore = false; // Search returns all results
+        }
+    }
+
+    private async Task ClearFilters()
+    {
+        searchText = null;
+        startDate = null;
+        endDate = null;
+        currentPage = 1;
+        await LoadEntries();
+    }
+
+    private void ToggleSearch()
+    {
+        showSearch = !showSearch;
+    }
+
+    private void CreateNewEntry()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+
+    private void ViewEntry(int entryId)
+    {
+        Navigation.NavigateTo($"/entry/{entryId}");
+    }
+
+    private void EditEntry(int entryId)
+    {
+        Navigation.NavigateTo($"/journal/{entryId}");
+    }
+
+    private void ConfirmDelete(int entryId)
+    {
+        entryToDelete = entryId;
+        showDeleteConfirm = true;
+    }
+
+    private void CancelDelete()
+    {
+        entryToDelete = null;
+        showDeleteConfirm = false;
+    }
+
+    private async Task DeleteEntry()
+    {
+        if (!entryToDelete.HasValue) return;
+
+        var result = await JournalService.DeleteEntryAsync(
+            AuthState.CurrentUser!.Id, 
+            entryToDelete.Value);
+
+        if (result.Success)
+        {
+            entries?.RemoveAll(e => e.Id == entryToDelete.Value);
+            totalEntries--;
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+
+        showDeleteConfirm = false;
+        entryToDelete = null;
+    }
+}

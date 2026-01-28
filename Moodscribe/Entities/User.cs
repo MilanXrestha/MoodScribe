@@ -1,4 +1,3 @@
-// Entities/User.cs
 namespace Moodscribe.Entities;
 
 public class User
@@ -10,6 +9,7 @@ public class User
     public string PasswordHash { get; set; } = string.Empty;
     public string Salt { get; set; } = string.Empty;
     public string? PinHash { get; set; }
+    public int? PinLength { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastLoginAt { get; set; }
     public bool IsActive { get; set; } = true;
